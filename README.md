@@ -43,8 +43,14 @@ cadastre as duas variáveis `VITE_SUPABASE_*` nas configurações do projeto.
 
 ## Varredura no Google
 
-O script fica em `varredura/varredura_google.py` (veja `varredura/LEIA-ME.txt`). Ele gera
-`public/dados/varredura.json`, que você envia pelo botão **Importar varredura** no topo do app.
+No site: botão **Varredura no Google** no topo (vários leads) ou **Buscar no Google** na ficha
+do lead. Quem consulta o Google é a função `api/varredura.js`, no servidor da Vercel; ela só
+atende quem está logado. Cadastre na Vercel a variável `GOOGLE_PLACES_API_KEY` (tipo
+**Secreto**, sem `VITE_`). No computador (`npm run dev`), a função usa a mesma variável do
+`.env` ou o arquivo `varredura/chave_google.txt`.
+
+Também dá para rodar pelo script: ele fica em `varredura/varredura_google.py` (veja `varredura/LEIA-ME.txt`) e gera
+`public/dados/varredura.json`, que você envia pelo botão **Importar arquivo** no topo do app.
 
 ## Dados
 

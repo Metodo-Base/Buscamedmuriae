@@ -16,10 +16,11 @@ function Campo({ rotulo, children, largo }) {
   );
 }
 
-export default function Ficha({ lead, onFechar, onSalvar, onExcluir }) {
+export default function Ficha({ lead, onFechar, onSalvar, onExcluir, onVarrer }) {
   const novo = !lead.id;
   const [form, setForm] = useState(() => ({ ...leadVazio(), ...lead }));
   const [salvando, setSalvando] = useState(false);
+  const [buscando, setBuscando] = useState(false);
   const [interacoes, setInteracoes] = useState([]);
   const [nova, setNova] = useState({ tipo: 'whatsapp', descricao: '' });
 
@@ -199,17 +200,26 @@ export default function Ficha({ lead, onFechar, onSalvar, onExcluir }) {
                   </label>
                 ))}
               </div>
-              {ef.google ? (
-                <p className="muted pequeno">
-                  Google: {ef.google.nome_google || 'perfil não encontrado'}
-                  {ef.google.nota != null && ` · ★ ${ef.google.nota.toLocaleString('pt-BR')} (${ef.google.avaliacoes ?? 0} avaliações)`}
-                  {ef.google.consultado_em && ` · consultado em ${formatarData(ef.google.consultado_em)}`}
-                  {linkSeguro(ef.google.maps_url) && <> · <a href={ef.google.maps_url} target="_blank" rel="noopener noreferrer">Maps</a></>}
-                  {linkSeguro(ef.google.site_url) && <> · <a href={ef.google.site_url} target="_blank" rel="noopener noreferrer">site do perfil</a></>}
-                </p>
-              ) : (
-                <p className="muted pequeno">Ainda não consultado na varredura do Google.</p>
-              )}
+              <div className="google-linha">
+                {ef.google ? (
+                  <p className="muted pequeno">
+                    Google: {ef.google.nome_google || 'perfil não encontrado'}
+                    {ef.google.confianca === 'media' && ' (confira o perfil)'}
+                    {ef.google.nota != null && ` · ★ ${ef.google.nota.toLocaleString('pt-BR')} (${ef.google.avaliacoes ?? 0} avaliações)`}
+                    {ef.google.consultado_em && ` · consultado em ${formatarData(ef.google.consultado_em)}`}
+                    {linkSeguro(ef.google.maps_url) && <> · <a href={ef.google.maps_url} target="_blank" rel="noopener noreferrer">Maps</a></>}
+                    {linkSeguro(ef.google.site_url) && <> · <a href={ef.google.site_url} target="_blank" rel="noopener noreferrer">site do perfil</a></>}
+                  </p>
+                ) : (
+                  <p className="muted pequeno">Ainda não consultado na varredura do Google.</p>
+                )}
+                {onVarrer && (
+                  <button type="button" className="btn" disabled={buscando}
+                    onClick={async () => { setBuscando(true); try { await onVarrer(lead); } finally { setBuscando(false); } }}>
+                    {buscando ? 'Buscando…' : ef.google ? 'Buscar de novo' : 'Buscar no Google'}
+                  </button>
+                )}
+              </div>
               <p className="pequeno">
                 Oportunidade <span className="pontos">{ef.oportunidade}</span>
                 {ef.servicos.map((s) => <span key={s} className={`tag tag-${s.toLowerCase()}`}>{s}</span>)}

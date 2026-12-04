@@ -76,6 +76,14 @@ const localStore = {
     gravar(K.varr, [...ler(K.varr).filter((v) => !atualizados.has(v.lead_id)), ...novas]);
     return novas.length;
   },
+  // Linhas já com lead_id (vindas da varredura feita pelo próprio app)
+  async salvarVarreduras(linhas) {
+    const novas = linhas.map((v) => ({ ...v, id: novoId() }));
+    const atualizados = new Set(novas.map((v) => v.lead_id));
+    gravar(K.varr, [...ler(K.varr).filter((v) => !atualizados.has(v.lead_id)), ...novas]);
+    return novas;
+  },
+  async tokenAcesso() { return null; },
   async apagarTudo() {
     Object.values(K).forEach((k) => localStorage.removeItem(k));
   },
@@ -125,6 +133,14 @@ function criarSupabaseStore(url, chave) {
       const novas = linhas.filter((r) => porCodigo.has(r.id)).map((r) => varreduraDaLinha(r, porCodigo.get(r.id)));
       await emLotes(novas, async (lote) => ok(await sb.from('varreduras').insert(lote)));
       return novas.length;
+    },
+    async salvarVarreduras(linhas) {
+      if (!linhas.length) return [];
+      return ok(await sb.from('varreduras').insert(linhas).select());
+    },
+    async tokenAcesso() {
+      const { data } = await sb.auth.getSession();
+      return data.session?.access_token || null;
     },
   };
 }

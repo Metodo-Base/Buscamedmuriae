@@ -6,6 +6,8 @@ import Leads from './components/Leads.jsx';
 import Funil from './components/Funil.jsx';
 import Ficha from './components/Ficha.jsx';
 import Login from './components/Login.jsx';
+import Varredura from './components/Varredura.jsx';
+import { varrer } from './lib/varrer.js';
 
 const ABAS = [
   { key: 'painel', rotulo: 'Painel' },
@@ -28,6 +30,7 @@ export default function App() {
   const [aba, setAba] = useState(abaDaUrl);
   const [ficha, setFicha] = useState(null); // lead aberto, ou {} para novo
   const [filtroInicial, setFiltroInicial] = useState(null);
+  const [janelaVarredura, setJanelaVarredura] = useState(false);
   const arquivo = useRef(null);
 
   useEffect(() => {
@@ -109,6 +112,21 @@ export default function App() {
     }
   }
 
+  // Coloca no estado as varreduras recém-gravadas, no lugar das antigas do mesmo lead
+  const gravarVarreduras = useCallback((novas) => {
+    const ids = new Set(novas.map((v) => v.lead_id));
+    setVarreduras((vs) => [...vs.filter((v) => !ids.has(v.lead_id)), ...novas]);
+  }, []);
+
+  async function varrerUm(lead) {
+    try {
+      const r = await varrer([lead], { aoGravar: gravarVarreduras });
+      mostrarAviso(r.erros ? 'O Google não respondeu. Tente de novo.' : r.achados ? 'Perfil no Google encontrado.' : 'Nenhum perfil no Google encontrado.');
+    } catch (e) {
+      mostrarAviso(e.message || String(e));
+    }
+  }
+
   function irPara(key, filtro) {
     if (filtro) setFiltroInicial({ ...filtro, _t: Date.now() });
     window.location.hash = key;
@@ -134,8 +152,11 @@ export default function App() {
           ))}
         </nav>
         <div className="topo-acoes">
-          <button type="button" className="btn" onClick={() => arquivo.current?.click()} title="Importar varredura.json gerado pelo script">
-            Importar varredura
+          <button type="button" className="btn" onClick={() => setJanelaVarredura(true)} title="Procurar os leads no Google">
+            Varredura no Google
+          </button>
+          <button type="button" className="btn fantasma" onClick={() => arquivo.current?.click()} title="Importar varredura.json gerado pelo script">
+            Importar arquivo
           </button>
           <input ref={arquivo} type="file" accept=".json,application/json" hidden onChange={importarVarredura} />
           <button type="button" className="btn primario" onClick={() => setFicha({})}>+ Novo lead</button>
@@ -172,7 +193,11 @@ export default function App() {
           onFechar={() => setFicha(null)}
           onSalvar={async (l) => { const s = await salvar(l); setFicha(s); mostrarAviso('Lead salvo.'); return s; }}
           onExcluir={excluir}
+          onVarrer={varrerUm}
         />
+      )}
+      {janelaVarredura && (
+        <Varredura leads={enriquecidos} onGravar={gravarVarreduras} onFechar={() => setJanelaVarredura(false)} />
       )}
       {aviso && <div className="aviso" role="status">{aviso}</div>}
     </div>
