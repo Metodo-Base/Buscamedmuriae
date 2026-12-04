@@ -36,13 +36,19 @@ export default async function handler(req, res) {
     .map(({ id, nome, categoria, especialidade, telefone, cidade }) => ({ id, nome, categoria, especialidade, telefone, cidade }));
 
   try {
-    const linhas = await Promise.all(leads.map((l) => buscarNoGoogle(chave, l)));
+    // Uma de cada vez: o Google limita as consultas por minuto
+    const linhas = [];
+    for (const l of leads) {
+      const linha = await buscarNoGoogle(chave, l);
+      linhas.push(linha);
+      if (linha.limite) break; // bateu no limite: o navegador espera e manda o resto depois
+    }
     return res.status(200).json({ linhas });
   } catch (e) {
     const status = e instanceof ErroGoogle ? e.status : 500;
-    const motivo = status === 429 ? 'Limite de consultas do Google atingido. Tente mais tarde.'
-      : status === 400 || status === 403 ? 'O Google recusou a chave. Confira se a Places API (New) está ativada e se a chave está restrita a ela.'
-        : 'Falha ao consultar o Google.';
+    const motivo = status === 400 || status === 401 || status === 403
+      ? 'O Google recusou a chave. Confira se a Places API (New) está ativada e se a chave está restrita a ela.'
+      : 'Falha ao consultar o Google.';
     return res.status(502).json({ erro: `${motivo} (${e.message})` });
   }
 }

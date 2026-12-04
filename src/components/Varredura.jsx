@@ -9,6 +9,7 @@ export default function Varredura({ leads, onGravar, onFechar }) {
   const [estado, setEstado] = useState('pronto'); // pronto | rodando | fim
   const [progresso, setProgresso] = useState(null);
   const [erro, setErro] = useState('');
+  const [espera, setEspera] = useState(0);
   const parar = useRef(false);
 
   const alvo = useMemo(() => leads.filter((l) => (!categoria || l.categoria === categoria)
@@ -28,10 +29,11 @@ export default function Varredura({ leads, onGravar, onFechar }) {
     setEstado('rodando');
     setProgresso({ feitos: 0, achados: 0, erros: 0, total: alvo.length });
     try {
-      await varrer(alvo, { aoGravar: onGravar, aoProgresso: setProgresso, deveParar: () => parar.current });
+      await varrer(alvo, { aoGravar: onGravar, aoProgresso: setProgresso, aoEsperar: setEspera, deveParar: () => parar.current });
     } catch (e) {
       setErro(e.message || String(e));
     } finally {
+      setEspera(0);
       setEstado('fim');
     }
   }
@@ -88,6 +90,11 @@ export default function Varredura({ leads, onGravar, onFechar }) {
                 {progresso.achados} com perfil no Google
                 {progresso.erros ? ` · ${progresso.erros} com erro (tente de novo depois)` : ''}
               </p>
+              {estado === 'rodando' && espera > 0 && (
+                <p className="pequeno espera" role="status">
+                  O Google limita as consultas por minuto. Continuando sozinho em {espera}s…
+                </p>
+              )}
               {erro && <div className="alerta">{erro}</div>}
               <div className="ficha-acoes">
                 {estado === 'rodando' ? (

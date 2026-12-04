@@ -97,14 +97,16 @@ export function montarLinha(lead, resposta, busca, quando) {
   return linha;
 }
 
-// Busca um lead. Erro de chave ou de cota (400, 401, 403, 429) é lançado; os outros voltam como { lead_id, erro }.
+// Busca um lead. Erro de chave (400, 401, 403) é lançado; limite por minuto (429) volta como
+// { lead_id, limite: true } para tentar de novo; os outros voltam como { lead_id, erro }.
 export async function buscarNoGoogle(chave, lead) {
   const busca = textoBusca(lead);
   try {
     const resposta = await consultar(chave, busca);
     return montarLinha(lead, resposta, busca, new Date().toISOString());
   } catch (e) {
-    if (e instanceof ErroGoogle && [400, 401, 403, 429].includes(e.status)) throw e;
+    if (e instanceof ErroGoogle && e.status === 429) return { lead_id: lead.id, limite: true, erro: 'limite por minuto' };
+    if (e instanceof ErroGoogle && [400, 401, 403].includes(e.status)) throw e;
     return { lead_id: lead.id, erro: e.message || String(e) };
   }
 }
