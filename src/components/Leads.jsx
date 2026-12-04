@@ -1,0 +1,192 @@
+import { useEffect, useMemo, useState } from 'react';
+import CanalBotao from './CanalBotao.jsx';
+import { CANAIS, CATEGORIAS, ETAPAS, ROTULO_ETAPA, linkSeguro, linkWhatsApp, semAcento } from '../lib/regras.js';
+
+const POR_PAGINA = 50;
+const SITUACOES = [
+  { key: '', rotulo: 'Todas as situações' },
+  { key: 'pendente', rotulo: 'Ainda não verificados' },
+  { key: 'sem_site', rotulo: 'Sem site' },
+  { key: 'sem_gmb', rotulo: 'Sem Google Meu Negócio' },
+  { key: 'poucas', rotulo: 'Menos de 10 avaliações no Google' },
+  { key: 'sem_doctoralia', rotulo: 'Fora da Doctoralia' },
+  { key: 'sem_ads', rotulo: 'Não anunciam no Google' },
+  { key: 'fixo', rotulo: 'Só telefone fixo' },
+  { key: 'alta', rotulo: 'Oportunidade 4 ou mais' },
+  { key: 'agendado', rotulo: 'Com próximo contato' },
+];
+const FILTRO_VAZIO = { busca: '', categoria: '', area: '', etapa: '', situacao: '', ordem: 'oportunidade' };
+
+function passa(l, s) {
+  switch (s) {
+    case 'pendente': return !l.ef.verificado;
+    case 'sem_site': return l.ef.canais.site === 'nao';
+    case 'sem_gmb': return l.ef.canais.gmb === 'nao';
+    case 'poucas': return l.ef.poucas;
+    case 'sem_doctoralia': return l.ef.canais.doctoralia === 'nao';
+    case 'sem_ads': return l.ef.canais.ads === 'nao';
+    case 'fixo': return l.ef.fixo;
+    case 'alta': return l.ef.oportunidade >= 4;
+    case 'agendado': return Boolean(l.proximo_contato);
+    default: return true;
+  }
+}
+
+function csv(linhas) {
+  const cab = ['nome', 'categoria', 'especialidade', 'area', 'telefone', 'tipo_telefone', 'whatsapp', 'email', 'bairro',
+    'etapa', 'oportunidade', 'servicos', ...CANAIS.map((c) => c.key), 'nota_google', 'avaliacoes_google', 'proximo_contato', 'observacoes'];
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const corpo = linhas.map((l) => [l.nome, l.categoria, l.especialidade, l.area, l.telefone, l.tipo_telefone, l.whatsapp, l.email,
+    l.bairro, ROTULO_ETAPA[l.etapa], l.ef.oportunidade, l.ef.servicos.join(' '), ...CANAIS.map((c) => l.ef.canais[c.key]),
+    l.ef.google?.nota ?? '', l.ef.google?.avaliacoes ?? '', l.proximo_contato || '', l.observacoes].map(esc).join(';'));
+  return '﻿' + [cab.join(';'), ...corpo].join('\r\n');
+}
+
+export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
+  const [f, setF] = useState(FILTRO_VAZIO);
+  const [pagina, setPagina] = useState(1);
+
+  useEffect(() => {
+    if (filtroInicial) { setF({ ...FILTRO_VAZIO, ...filtroInicial }); setPagina(1); }
+  }, [filtroInicial]);
+
+  const muda = (campo) => (e) => { setF((x) => ({ ...x, [campo]: e.target.value })); setPagina(1); };
+
+  const areas = useMemo(() => [...new Set(leads.map((l) => l.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [leads]);
+
+  const filtrados = useMemo(() => {
+    const q = semAcento(f.busca.trim());
+    const out = leads.filter((l) => (!f.categoria || l.categoria === f.categoria)
+      && (!f.area || l.area === f.area)
+      && (!f.etapa || l.etapa === f.etapa)
+      && passa(l, f.situacao)
+      && (!q || semAcento([l.nome, l.especialidade, l.area, l.bairro, l.telefone, l.email].join(' ')).includes(q)));
+    const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
+    if (f.ordem === 'nome') out.sort(porNome);
+    else if (f.ordem === 'recentes') out.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    else if (f.ordem === 'contato') out.sort((a, b) => (a.proximo_contato || '9999').localeCompare(b.proximo_contato || '9999') || porNome(a, b));
+    else out.sort((a, b) => b.ef.oportunidade - a.ef.oportunidade || porNome(a, b));
+    return out;
+  }, [leads, f]);
+
+  const visiveis = filtrados.slice(0, pagina * POR_PAGINA);
+  const filtrando = JSON.stringify({ ...f, ordem: '' }) !== JSON.stringify({ ...FILTRO_VAZIO, ordem: '' });
+
+  function exportar() {
+    const blob = new Blob([csv(filtrados)], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  return (
+    <div className="pilha">
+      <section className="cabecalho-secao">
+        <div>
+          <h1>Leads</h1>
+          <p className="muted">Clique num canal para marcar Sim ou Não. Clique no nome para abrir a ficha completa.</p>
+        </div>
+        <button type="button" className="btn" onClick={exportar}>Exportar CSV ({filtrados.length})</button>
+      </section>
+
+      <section className="cartao">
+        <div className="filtros">
+          <input className="campo busca" type="search" placeholder="Buscar nome, especialidade, bairro, telefone…"
+            value={f.busca} onChange={muda('busca')} aria-label="Buscar" />
+          <select className="campo" value={f.categoria} onChange={muda('categoria')} aria-label="Categoria">
+            <option value="">Todas as categorias</option>
+            {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
+          </select>
+          <select className="campo" value={f.area} onChange={muda('area')} aria-label="Área">
+            <option value="">Todas as áreas</option>
+            {areas.map((a) => <option key={a}>{a}</option>)}
+          </select>
+          <select className="campo" value={f.etapa} onChange={muda('etapa')} aria-label="Etapa">
+            <option value="">Todas as etapas</option>
+            {ETAPAS.map((e) => <option key={e.key} value={e.key}>{e.rotulo}</option>)}
+          </select>
+          <select className="campo" value={f.situacao} onChange={muda('situacao')} aria-label="Situação">
+            {SITUACOES.map((s) => <option key={s.key} value={s.key}>{s.rotulo}</option>)}
+          </select>
+          <select className="campo" value={f.ordem} onChange={muda('ordem')} aria-label="Ordenar">
+            <option value="oportunidade">Maior oportunidade</option>
+            <option value="contato">Próximo contato</option>
+            <option value="recentes">Alterados recentemente</option>
+            <option value="nome">Nome (A–Z)</option>
+          </select>
+          {filtrando && <button type="button" className="btn fantasma" onClick={() => { setF(FILTRO_VAZIO); setPagina(1); }}>Limpar filtros</button>}
+        </div>
+
+        <div className="rolagem">
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Nome</th>
+                <th>Telefone</th>
+                <th>Etapa</th>
+                {CANAIS.map((c) => <th key={c.key}>{c.curto}</th>)}
+                <th>Nota Google</th>
+                <th>Oportunidade</th>
+                <th>Pesquisar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visiveis.map((l) => {
+                const wa = linkWhatsApp(l);
+                const esp = l.especialidade || '';
+                const semTitulo = l.nome.replace(/^Dra?\.\s*/, '');
+                return (
+                  <tr key={l.id}>
+                    <td>
+                      <button type="button" className="link nome" onClick={() => onAbrir(l)}>{l.nome}</button>
+                      <div className="muted pequeno">{[esp, l.area !== esp ? l.area : '', l.bairro].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td className="nowrap">
+                      {l.telefone || '—'}
+                      <div className="muted pequeno">{l.whatsapp ? 'WhatsApp' : l.tipo_telefone}</div>
+                    </td>
+                    <td>
+                      <select className={`etapa etapa-${l.etapa}`} value={l.etapa} aria-label={`Etapa de ${l.nome}`}
+                        onChange={(e) => onSalvar({ ...l, etapa: e.target.value })}>
+                        {ETAPAS.map((e) => <option key={e.key} value={e.key}>{e.rotulo}</option>)}
+                      </select>
+                    </td>
+                    {CANAIS.map((c) => (
+                      <td key={c.key}><CanalBotao lead={l} canal={c.key} rotuloCanal={c.rotulo} onSalvar={onSalvar} /></td>
+                    ))}
+                    <td className="nowrap">
+                      {l.ef.google && l.ef.google.nota != null ? `★ ${l.ef.google.nota.toLocaleString('pt-BR')} (${l.ef.google.avaliacoes ?? 0})`
+                        : <span className="muted">{l.ef.google ? 'não achado' : '—'}</span>}
+                      {l.ef.google?.confianca === 'media' && <div className="muted pequeno">confira o perfil</div>}
+                    </td>
+                    <td>
+                      <span className="pontos">{l.ef.oportunidade}</span>
+                      <div>{l.ef.servicos.map((s) => <span key={s} className={`tag tag-${s.toLowerCase()}`}>{s}</span>)}</div>
+                    </td>
+                    <td className="links">
+                      <a href={'https://www.google.com/search?q=' + encodeURIComponent(`${l.nome} ${esp} ${l.cidade || 'Muriaé'}`)} target="_blank" rel="noopener noreferrer">Google</a>
+                      <a href={'https://www.google.com/search?q=' + encodeURIComponent('site:doctoralia.com.br ' + semTitulo)} target="_blank" rel="noopener noreferrer">Doctoralia</a>
+                      {linkSeguro(l.ef.google?.maps_url) && <a href={l.ef.google.maps_url} target="_blank" rel="noopener noreferrer">Maps</a>}
+                      {wa && <a href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {!visiveis.length && (
+                <tr><td colSpan={11} className="vazio">Nenhum lead com esses filtros.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="paginacao">
+          <span className="muted">Mostrando {visiveis.length} de {filtrados.length}</span>
+          {visiveis.length < filtrados.length && (
+            <button type="button" className="btn" onClick={() => setPagina((p) => p + 1)}>Mostrar mais {POR_PAGINA}</button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,41 @@
+VARREDURA NO GOOGLE
+
+Arquivos
+- preparar.py          gera ../public/dados/profissionais.json a partir da planilha CSV do guia
+- varredura_google.py  consulta o Google Places para cada cadastro
+- chave_google.txt     SUA chave da API (você cria; fica fora do git, nunca compartilhe)
+- cache_varredura.json respostas já recebidas do Google (fora do git; evita pagar duas vezes)
+
+Os dados (profissionais.json e varredura.json) ficam em ../public/dados e NÃO vão para o
+GitHub, porque têm nomes e telefones dos profissionais.
+
+0. Gerar os dados (só se não tiver ../public/dados/profissionais.json)
+   python preparar.py "CAMINHO\guia_medico_muriae_completo.csv" ..\public\dados\profissionais.json
+
+1. Criar a chave (uma vez)
+   - Entre em https://console.cloud.google.com e crie um projeto.
+   - Ative o faturamento (o Google exige cartão, mesmo para o uso gratuito).
+   - Em "APIs e serviços", ative a "Places API (New)".
+   - Em "Credenciais", crie uma chave de API e restrinja-a à Places API (New).
+   - Salve a chave num arquivo chave_google.txt nesta pasta (só a chave, numa linha).
+
+2. Testar com 5 cadastros (PowerShell, nesta pasta)
+   python varredura_google.py --teste 5
+
+3. Rodar tudo
+   python varredura_google.py
+   Pode interromper e rodar de novo: ele continua de onde parou.
+
+4. Levar para o app
+   No app, clique em "Importar varredura" e escolha ..\public\dados\varredura.json.
+
+Custo: cada cadastro = 1 chamada Text Search (Enterprise). O Google dá 1.000 por mês grátis
+nesse nível; os 690 cadastros cabem nisso se rodar uma vez no mês. Confira o preço atual em
+https://developers.google.com/maps/billing-and-pricing/pricing
+
+Limites da varredura
+- Google Meu Negócio, nota, avaliações e site: vêm do perfil achado no Google Maps.
+- "Site: Não (auto)" quer dizer que o perfil achado não tem site cadastrado.
+- Doctoralia e outras plataformas só aparecem quando o link do perfil aponta para elas.
+- Google Ads não é detectado: continua manual.
+- Confiança "média" (aparece "confira o perfil"): o nome bateu só em parte.
