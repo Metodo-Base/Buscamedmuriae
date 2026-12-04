@@ -15,7 +15,73 @@ const SITUACOES = [
   { key: 'alta', rotulo: 'Oportunidade 4 ou mais' },
   { key: 'agendado', rotulo: 'Com próximo contato' },
 ];
-const FILTRO_VAZIO = { busca: '', categoria: '', area: '', etapa: '', situacao: '', ordem: 'oportunidade' };
+// Filtros da linha embaixo dos títulos da tabela
+const FILTRO_COLUNAS = { tel: '', nota: '', opor: '', ...Object.fromEntries(CANAIS.map((c) => ['c_' + c.key, ''])) };
+const FILTRO_VAZIO = { busca: '', categoria: '', area: '', etapa: '', situacao: '', ordem: 'oportunidade', ...FILTRO_COLUNAS };
+
+const OPCOES_TEL = [
+  { key: '', rotulo: 'Todos' }, { key: 'fixo', rotulo: 'Só fixo' }, { key: 'celular', rotulo: 'Celular' },
+  { key: 'whatsapp', rotulo: 'Com WhatsApp' }, { key: 'sem', rotulo: 'Sem telefone' },
+];
+const OPCOES_CANAL = [
+  { key: '', rotulo: 'Todos' }, { key: 'sim', rotulo: 'Tem' }, { key: 'nao', rotulo: 'Não tem' }, { key: 'vazio', rotulo: 'A verificar' },
+];
+const OPCOES_NOTA = [
+  { key: '', rotulo: 'Todas' }, { key: 'n45', rotulo: '4,5 ou mais' }, { key: 'n40', rotulo: '4,0 a 4,4' },
+  { key: 'n00', rotulo: 'Abaixo de 4,0' }, { key: 'poucas', rotulo: 'Menos de 10 avaliações' },
+  { key: 'muitas', rotulo: '10 avaliações ou mais' }, { key: 'sem_nota', rotulo: 'Perfil sem nota' },
+  { key: 'nao_achado', rotulo: 'Perfil não achado' }, { key: 'nao_consultado', rotulo: 'Não consultado' },
+];
+const OPCOES_OPOR = [
+  { key: '', rotulo: 'Todas' }, { key: 'alta', rotulo: '4 ou mais' }, { key: 'media', rotulo: '2 a 3' }, { key: 'baixa', rotulo: '0 a 1' },
+];
+
+function passaTel(l, v) {
+  if (v === 'fixo') return l.tipo_telefone === 'Fixo' && !l.whatsapp;
+  if (v === 'celular') return l.tipo_telefone === 'Celular';
+  if (v === 'whatsapp') return Boolean(l.whatsapp);
+  if (v === 'sem') return !l.telefone && !l.whatsapp;
+  return true;
+}
+
+function passaCanal(l, key, v) {
+  if (!v) return true;
+  const atual = l.ef.canais[key] || 'vazio';
+  return atual === v;
+}
+
+function passaNota(l, v) {
+  const g = l.ef.google;
+  const achou = g && l.ef.canais.gmb === 'sim' && g.nome_google;
+  const nota = g?.nota;
+  switch (v) {
+    case 'n45': return nota != null && nota >= 4.5;
+    case 'n40': return nota != null && nota >= 4 && nota < 4.5;
+    case 'n00': return nota != null && nota < 4;
+    case 'poucas': return Boolean(achou) && (g.avaliacoes ?? 0) < 10;
+    case 'muitas': return Boolean(achou) && (g.avaliacoes ?? 0) >= 10;
+    case 'sem_nota': return Boolean(achou) && nota == null;
+    case 'nao_achado': return Boolean(g) && !achou;
+    case 'nao_consultado': return !g;
+    default: return true;
+  }
+}
+
+function passaOpor(l, v) {
+  const o = l.ef.oportunidade;
+  if (v === 'alta') return o >= 4;
+  if (v === 'media') return o >= 2 && o <= 3;
+  if (v === 'baixa') return o <= 1;
+  return true;
+}
+
+function FiltroColuna({ rotulo, valor, opcoes, onChange }) {
+  return (
+    <select className={'filtro-coluna' + (valor ? ' ativo' : '')} value={valor} onChange={onChange} aria-label={`Filtrar ${rotulo}`}>
+      {opcoes.map((o) => <option key={o.key} value={o.key}>{o.rotulo}</option>)}
+    </select>
+  );
+}
 
 function passa(l, s) {
   switch (s) {
@@ -60,10 +126,17 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
       && (!f.area || l.area === f.area)
       && (!f.etapa || l.etapa === f.etapa)
       && passa(l, f.situacao)
+      && passaTel(l, f.tel)
+      && CANAIS.every((c) => passaCanal(l, c.key, f['c_' + c.key]))
+      && passaNota(l, f.nota)
+      && passaOpor(l, f.opor)
       && (!q || semAcento([l.nome, l.especialidade, l.area, l.bairro, l.telefone, l.email].join(' ')).includes(q)));
     const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
     if (f.ordem === 'nome') out.sort(porNome);
     else if (f.ordem === 'recentes') out.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+    else if (f.ordem === 'nota') out.sort((a, b) => (b.ef.google?.nota ?? -1) - (a.ef.google?.nota ?? -1) || (b.ef.google?.avaliacoes ?? -1) - (a.ef.google?.avaliacoes ?? -1) || porNome(a, b));
+    else if (f.ordem === 'nota_baixa') out.sort((a, b) => (a.ef.google?.nota ?? 99) - (b.ef.google?.nota ?? 99) || porNome(a, b));
+    else if (f.ordem === 'avaliacoes') out.sort((a, b) => (b.ef.google?.avaliacoes ?? -1) - (a.ef.google?.avaliacoes ?? -1) || porNome(a, b));
     else if (f.ordem === 'contato') out.sort((a, b) => (a.proximo_contato || '9999').localeCompare(b.proximo_contato || '9999') || porNome(a, b));
     else out.sort((a, b) => b.ef.oportunidade - a.ef.oportunidade || porNome(a, b));
     return out;
@@ -112,6 +185,9 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
           </select>
           <select className="campo" value={f.ordem} onChange={muda('ordem')} aria-label="Ordenar">
             <option value="oportunidade">Maior oportunidade</option>
+            <option value="nota">Maior nota Google</option>
+            <option value="nota_baixa">Menor nota Google</option>
+            <option value="avaliacoes">Mais avaliações no Google</option>
             <option value="contato">Próximo contato</option>
             <option value="recentes">Alterados recentemente</option>
             <option value="nome">Nome (A–Z)</option>
@@ -130,6 +206,22 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
                 <th>Nota Google</th>
                 <th>Oportunidade</th>
                 <th>Pesquisar</th>
+              </tr>
+              <tr className="linha-filtros">
+                <th />
+                <th><FiltroColuna rotulo="telefone" valor={f.tel} opcoes={OPCOES_TEL} onChange={muda('tel')} /></th>
+                <th>
+                  <FiltroColuna rotulo="etapa" valor={f.etapa} onChange={muda('etapa')}
+                    opcoes={[{ key: '', rotulo: 'Todas' }, ...ETAPAS.map((e) => ({ key: e.key, rotulo: e.rotulo }))]} />
+                </th>
+                {CANAIS.map((c) => (
+                  <th key={c.key}>
+                    <FiltroColuna rotulo={c.rotulo} valor={f['c_' + c.key]} opcoes={OPCOES_CANAL} onChange={muda('c_' + c.key)} />
+                  </th>
+                ))}
+                <th><FiltroColuna rotulo="nota Google" valor={f.nota} opcoes={OPCOES_NOTA} onChange={muda('nota')} /></th>
+                <th><FiltroColuna rotulo="oportunidade" valor={f.opor} opcoes={OPCOES_OPOR} onChange={muda('opor')} /></th>
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -158,7 +250,7 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
                     ))}
                     <td className="nowrap">
                       {l.ef.google && l.ef.google.nota != null ? `★ ${l.ef.google.nota.toLocaleString('pt-BR')} (${l.ef.google.avaliacoes ?? 0})`
-                        : <span className="muted">{l.ef.google ? 'não achado' : '—'}</span>}
+                        : <span className="muted">{!l.ef.google ? '—' : l.ef.canais.gmb === 'sim' && l.ef.google.nome_google ? 'sem nota' : 'não achado'}</span>}
                       {l.ef.google?.confianca === 'media' && <div className="muted pequeno">confira o perfil</div>}
                     </td>
                     <td>
