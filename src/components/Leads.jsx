@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import CanalBotao from './CanalBotao.jsx';
-import { CANAIS, CATEGORIAS, ETAPAS, ROTULO_ETAPA, linkSeguro, linkWhatsApp, semAcento } from '../lib/regras.js';
+import { CANAIS, CATEGORIAS, ETAPAS, ROTULO_ETAPA, linkInstagram, linkSeguro, linkWhatsApp, semAcento } from '../lib/regras.js';
 
 const POR_PAGINA = 50;
 const SITUACOES = [
@@ -16,13 +16,45 @@ const SITUACOES = [
   { key: 'agendado', rotulo: 'Com próximo contato' },
 ];
 // Filtros da linha embaixo dos títulos da tabela
-const FILTRO_COLUNAS = { tel: '', nota: '', opor: '', ...Object.fromEntries(CANAIS.map((c) => ['c_' + c.key, ''])) };
+const FILTRO_COLUNAS = { tel: '', wa: '', ig: '', nota: '', opor: '', ...Object.fromEntries(CANAIS.map((c) => ['c_' + c.key, ''])) };
 const FILTRO_VAZIO = { busca: '', categoria: '', area: '', etapa: '', situacao: '', ordem: 'oportunidade', ...FILTRO_COLUNAS };
 
 const OPCOES_TEL = [
   { key: '', rotulo: 'Todos' }, { key: 'fixo', rotulo: 'Só fixo' }, { key: 'celular', rotulo: 'Celular' },
   { key: 'whatsapp', rotulo: 'Com WhatsApp' }, { key: 'sem', rotulo: 'Sem telefone' },
 ];
+const OPCOES_PREENCHIDO = [
+  { key: '', rotulo: 'Todos' }, { key: 'sim', rotulo: 'Preenchido' }, { key: 'nao', rotulo: 'Em branco' },
+];
+const passaPreenchido = (valor, v) => !v || (v === 'sim') === Boolean(String(valor || '').trim());
+
+// Célula que vira campo de texto ao clicar; grava ao sair do campo ou com Enter, Esc desfaz.
+function CampoInline({ valor, rotulo, placeholder, link, onGravar }) {
+  const [editando, setEditando] = useState(false);
+  const [texto, setTexto] = useState('');
+  const comecar = () => { setTexto(valor || ''); setEditando(true); };
+  const terminar = (gravar) => {
+    setEditando(false);
+    const novo = texto.trim();
+    if (gravar && novo !== (valor || '')) onGravar(novo);
+  };
+  if (editando) {
+    return (
+      <input className="campo-inline" autoFocus value={texto} placeholder={placeholder} aria-label={rotulo}
+        onChange={(e) => setTexto(e.target.value)} onBlur={() => terminar(true)}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') terminar(false); }} />
+    );
+  }
+  return (
+    <div className="inline">
+      <button type="button" className={'inline-valor' + (valor ? '' : ' vazio')} onClick={comecar} title="Clique para editar" aria-label={`${rotulo}: ${valor || 'em branco'}. Clique para editar`}>
+        {valor || '+ adicionar'}
+      </button>
+      {valor && link && <a href={link} target="_blank" rel="noopener noreferrer" className="pequeno">abrir</a>}
+    </div>
+  );
+}
+
 const OPCOES_CANAL = [
   { key: '', rotulo: 'Todos' }, { key: 'sim', rotulo: 'Tem' }, { key: 'nao', rotulo: 'Não tem' }, { key: 'vazio', rotulo: 'A verificar' },
 ];
@@ -99,10 +131,10 @@ function passa(l, s) {
 }
 
 function csv(linhas) {
-  const cab = ['nome', 'categoria', 'especialidade', 'area', 'telefone', 'tipo_telefone', 'whatsapp', 'email', 'bairro',
+  const cab = ['nome', 'categoria', 'especialidade', 'area', 'telefone', 'tipo_telefone', 'whatsapp', 'instagram', 'email', 'bairro',
     'etapa', 'oportunidade', 'servicos', ...CANAIS.map((c) => c.key), 'nota_google', 'avaliacoes_google', 'proximo_contato', 'observacoes'];
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const corpo = linhas.map((l) => [l.nome, l.categoria, l.especialidade, l.area, l.telefone, l.tipo_telefone, l.whatsapp, l.email,
+  const corpo = linhas.map((l) => [l.nome, l.categoria, l.especialidade, l.area, l.telefone, l.tipo_telefone, l.whatsapp, l.instagram, l.email,
     l.bairro, ROTULO_ETAPA[l.etapa], l.ef.oportunidade, l.ef.servicos.join(' '), ...CANAIS.map((c) => l.ef.canais[c.key]),
     l.ef.google?.nota ?? '', l.ef.google?.avaliacoes ?? '', l.proximo_contato || '', l.observacoes].map(esc).join(';'));
   return '﻿' + [cab.join(';'), ...corpo].join('\r\n');
@@ -120,17 +152,19 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
 
   const areas = useMemo(() => [...new Set(leads.map((l) => l.area).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [leads]);
 
-  const filtrados = useMemo(() => {
+  const calculados = useMemo(() => {
     const q = semAcento(f.busca.trim());
     const out = leads.filter((l) => (!f.categoria || l.categoria === f.categoria)
       && (!f.area || l.area === f.area)
       && (!f.etapa || l.etapa === f.etapa)
       && passa(l, f.situacao)
       && passaTel(l, f.tel)
+      && passaPreenchido(l.whatsapp, f.wa)
+      && passaPreenchido(l.instagram, f.ig)
       && CANAIS.every((c) => passaCanal(l, c.key, f['c_' + c.key]))
       && passaNota(l, f.nota)
       && passaOpor(l, f.opor)
-      && (!q || semAcento([l.nome, l.especialidade, l.area, l.bairro, l.telefone, l.email].join(' ')).includes(q)));
+      && (!q || semAcento([l.nome, l.especialidade, l.area, l.bairro, l.telefone, l.whatsapp, l.instagram, l.email].join(' ')).includes(q)));
     const porNome = (a, b) => a.nome.localeCompare(b.nome, 'pt-BR');
     if (f.ordem === 'nome') out.sort(porNome);
     else if (f.ordem === 'recentes') out.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
@@ -141,6 +175,19 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
     else out.sort((a, b) => b.ef.oportunidade - a.ef.oportunidade || porNome(a, b));
     return out;
   }, [leads, f]);
+
+  // A lista só se reorganiza quando muda um filtro, a ordem, a quantidade de leads ou uma
+  // varredura nova chega. Editar um lead na tabela não tira a linha do lugar.
+  const consultados = leads.reduce((n, l) => n + (l.ef.google ? 1 : 0), 0);
+  const chave = JSON.stringify(f) + '|' + leads.length + '|' + consultados;
+  const [foto, setFoto] = useState({ chave: null, ids: [] });
+  let ids = foto.ids;
+  if (foto.chave !== chave) {
+    ids = calculados.map((l) => l.id);
+    setFoto({ chave, ids });
+  }
+  const porId = useMemo(() => new Map(leads.map((l) => [l.id, l])), [leads]);
+  const filtrados = ids.map((id) => porId.get(id)).filter(Boolean);
 
   const visiveis = filtrados.slice(0, pagina * POR_PAGINA);
   const filtrando = JSON.stringify({ ...f, ordem: '' }) !== JSON.stringify({ ...FILTRO_VAZIO, ordem: '' });
@@ -201,6 +248,8 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
               <tr>
                 <th>Nome</th>
                 <th>Telefone</th>
+                <th>WhatsApp</th>
+                <th>Instagram</th>
                 <th>Etapa</th>
                 {CANAIS.map((c) => <th key={c.key}>{c.curto}</th>)}
                 <th>Nota Google</th>
@@ -210,6 +259,8 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
               <tr className="linha-filtros">
                 <th />
                 <th><FiltroColuna rotulo="telefone" valor={f.tel} opcoes={OPCOES_TEL} onChange={muda('tel')} /></th>
+                <th><FiltroColuna rotulo="WhatsApp" valor={f.wa} opcoes={OPCOES_PREENCHIDO} onChange={muda('wa')} /></th>
+                <th><FiltroColuna rotulo="Instagram" valor={f.ig} opcoes={OPCOES_PREENCHIDO} onChange={muda('ig')} /></th>
                 <th>
                   <FiltroColuna rotulo="etapa" valor={f.etapa} onChange={muda('etapa')}
                     opcoes={[{ key: '', rotulo: 'Todas' }, ...ETAPAS.map((e) => ({ key: e.key, rotulo: e.rotulo }))]} />
@@ -237,7 +288,17 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
                     </td>
                     <td className="nowrap">
                       {l.telefone || '—'}
-                      <div className="muted pequeno">{l.whatsapp ? 'WhatsApp' : l.tipo_telefone}</div>
+                      <div className="muted pequeno">{l.tipo_telefone}</div>
+                    </td>
+                    <td className="nowrap">
+                      <CampoInline valor={l.whatsapp} rotulo={`WhatsApp de ${l.nome}`} placeholder="(32) 99999-0000"
+                        link={l.whatsapp ? linkWhatsApp({ whatsapp: l.whatsapp }) : ''}
+                        onGravar={(v) => onSalvar({ ...l, whatsapp: v })} />
+                    </td>
+                    <td className="nowrap">
+                      <CampoInline valor={l.instagram} rotulo={`Instagram de ${l.nome}`} placeholder="@perfil"
+                        link={linkInstagram(l.instagram)}
+                        onGravar={(v) => onSalvar({ ...l, instagram: v })} />
                     </td>
                     <td>
                       <select className={`etapa etapa-${l.etapa}`} value={l.etapa} aria-label={`Etapa de ${l.nome}`}
@@ -267,7 +328,7 @@ export default function Leads({ leads, onAbrir, onSalvar, filtroInicial }) {
                 );
               })}
               {!visiveis.length && (
-                <tr><td colSpan={11} className="vazio">Nenhum lead com esses filtros.</td></tr>
+                <tr><td colSpan={13} className="vazio">Nenhum lead com esses filtros.</td></tr>
               )}
             </tbody>
           </table>

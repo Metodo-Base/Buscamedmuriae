@@ -147,6 +147,11 @@ textarea.campo { resize: vertical; }
 .tabela th { text-align: left; font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px; border-bottom: 1px solid var(--linha); white-space: nowrap; }
 .tabela td { padding: 8px; border-bottom: 1px solid var(--linha); vertical-align: top; }
 .tabela tr:hover td { background: #fafbfc; }
+.inline { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.inline-valor { font: inherit; font-size: 13px; color: var(--texto); background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin: -3px -6px; cursor: text; text-align: left; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.inline-valor:hover { border-color: var(--linha); background: var(--painel); }
+.inline-valor.vazio { color: var(--muted); font-size: 12px; border: 1px dashed var(--linha); margin: 0; }
+.campo-inline { font: inherit; font-size: 13px; width: 150px; padding: 4px 6px; border: 1px solid var(--destaque); border-radius: 6px; outline: none; box-shadow: 0 0 0 3px #e3ecfd; }
 .tabela .linha-filtros th { padding: 0 8px 8px; font-weight: 400; }
 .filtro-coluna { width: 100%; min-width: 78px; font: inherit; font-size: 12px; color: var(--muted); background: var(--painel); border: 1px dashed var(--linha); border-radius: 6px; padding: 3px 4px; cursor: pointer; }
 .filtro-coluna.ativo { color: var(--destaque-escuro); background: #eef3fe; border: 1px solid var(--destaque); font-weight: 600; }

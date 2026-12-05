@@ -85,6 +85,15 @@ export function tipoTelefone(tel) {
   return 'Fixo';
 }
 
+// Aceita "@perfil", "perfil" ou o link inteiro do Instagram
+export function linkInstagram(valor) {
+  const t = String(valor || '').trim();
+  if (!t) return '';
+  if (/^https?:\/\//i.test(t)) return /instagram\.com/i.test(t) ? t : '';
+  const perfil = t.replace(/^@/, '').replace(/^(www\.)?instagram\.com\//i, '').split(/[/?#\s]/)[0];
+  return /^[\w.]+$/.test(perfil) ? 'https://www.instagram.com/' + perfil + '/' : '';
+}
+
 export function linkWhatsApp(lead) {
   const base = lead.whatsapp || (lead.tipo_telefone === 'Celular' ? lead.telefone : '');
   let d = digitos(base);
